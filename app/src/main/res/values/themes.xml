@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Hairline" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

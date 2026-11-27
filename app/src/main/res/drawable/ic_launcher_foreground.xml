@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer precision scan ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+        android:strokeWidth="3.5"
+        android:strokeColor="#2DD4BF"
+        android:strokeLineCap="round" />
+    <!-- Stylized hairline crown & contour arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,46 C38,34 45,39 54,39 C63,39 70,34 74,46"
+        android:strokeWidth="4.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <!-- Vertical symmetry / growth stem -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,39 L54,70"
+        android:strokeWidth="3.5"
+        android:strokeColor="#10B981"
+        android:strokeLineCap="round" />
+    <!-- Upward growth chevron -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M45,56 L54,47 L63,56"
+        android:strokeWidth="3.5"
+        android:strokeColor="#2DD4BF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
