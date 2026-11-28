@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +75,7 @@ import com.hairline.tracker.ui.components.AdherenceRing
 import com.hairline.tracker.ui.components.AngleSilhouetteGraphic
 import com.hairline.tracker.ui.components.GlassCard
 import com.hairline.tracker.ui.components.HairlineLogo
+import com.hairline.tracker.ui.components.ProfileGuideSheet
 import com.hairline.tracker.ui.components.ScaleDiagramGraphic
 import com.hairline.tracker.ui.components.TrendSparklineChart
 import com.hairline.tracker.ui.theme.CyanGlow
@@ -91,11 +93,13 @@ fun HomeScreen(
     onOpenScale: () -> Unit,
     onToggleTreatment: (Long) -> Unit,
     onTogglePreferredDay: (DayOfWeek) -> Unit,
-    onToggleReminders: (Boolean) -> Unit
+    onToggleReminders: (Boolean) -> Unit,
+    onSaveUserName: (String) -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var showScheduleSheet by remember { mutableStateOf(false) }
+    var showProfileSheet by remember { mutableStateOf(false) }
 
     val notifLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -118,6 +122,14 @@ fun HomeScreen(
         .joinToString(" & ") { DateUtils.shortDayName(it) }
 
     val weeklyHistory = uiState.weeklyScanHistory
+
+    if (showProfileSheet) {
+        ProfileGuideSheet(
+            uiState = uiState,
+            onSaveName = onSaveUserName,
+            onDismiss = { showProfileSheet = false }
+        )
+    }
 
     if (showScheduleSheet) {
         ModalBottomSheet(
@@ -247,7 +259,7 @@ fun HomeScreen(
                     HairlineLogo(size = 42.dp)
                     Column {
                         Text(
-                            text = "Hairline",
+                            text = if (uiState.userName.isNotBlank()) "Hi, ${uiState.userName}" else "Hairline",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -258,27 +270,62 @@ fun HomeScreen(
                         )
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "On-Device",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "On-Device",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    // User Account / Guide / FAQ Avatar
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showProfileSheet = true
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val initial = uiState.userName.firstOrNull()?.uppercaseChar()
+                        if (initial != null) {
+                            Text(
+                                text = "$initial",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Profile, Guide & FAQ",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }

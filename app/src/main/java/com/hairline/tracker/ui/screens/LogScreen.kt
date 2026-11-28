@@ -1,5 +1,8 @@
 package com.hairline.tracker.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,14 +21,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -47,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,31 +64,45 @@ import com.hairline.tracker.data.TreatmentItem
 import com.hairline.tracker.ui.HairlineUiState
 import com.hairline.tracker.ui.components.GlassCard
 import com.hairline.tracker.ui.theme.EmeraldPrimary
-import com.hairline.tracker.ui.theme.TealAccent
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun LogScreen(
     uiState: HairlineUiState,
-    onToggleTreatment: (Long) -> Unit,
+    onToggleTreatment: (treatmentId: Long, dateKey: String) -> Unit,
     onAddTreatment: (name: String, dosage: String, frequency: String) -> Unit,
     onArchiveTreatment: (TreatmentItem) -> Unit,
-    onSaveMetrics: (shedding: Int, comfort: Int, notes: String) -> Unit
+    onSaveMetrics: (shedding: Int, comfort: Int, notes: String, dateKey: String) -> Unit
 ) {
-    val todayLog = uiState.todayLog
-    val completedToday = todayLog?.completedIds() ?: emptySet()
+    val haptic = LocalHapticFeedback.current
+    var currentMonth by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDateKey by remember { mutableStateOf(uiState.todayKey) }
 
+    val logsByDate = remember(uiState.dailyLogs) {
+        uiState.dailyLogs.associateBy { it.dateKey }
+    }
+    val selectedLog = logsByDate[selectedDateKey]
+    val hasSavedLog = selectedLog != null
+
+    var isEditing by remember(selectedDateKey) { mutableStateOf(!hasSavedLog) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var sheddingLevel by remember(todayLog?.dateKey) { mutableIntStateOf(todayLog?.sheddingLevel ?: 3) }
-    var scalpComfort by remember(todayLog?.dateKey) { mutableIntStateOf(todayLog?.scalpComfort ?: 4) }
-    var notes by remember(todayLog?.dateKey) { mutableStateOf(todayLog?.notes ?: "") }
-    var savedBanner by remember { mutableStateOf(false) }
 
-    LaunchedEffect(todayLog) {
-        if (todayLog != null) {
-            sheddingLevel = todayLog.sheddingLevel
-            scalpComfort = todayLog.scalpComfort
-            notes = todayLog.notes
-        }
+    var sheddingLevel by remember(selectedDateKey, selectedLog) {
+        mutableIntStateOf(selectedLog?.sheddingLevel ?: 3)
+    }
+    var scalpComfort by remember(selectedDateKey, selectedLog) {
+        mutableIntStateOf(selectedLog?.scalpComfort ?: 4)
+    }
+    var notes by remember(selectedDateKey, selectedLog) {
+        mutableStateOf(selectedLog?.notes ?: "")
+    }
+
+    LaunchedEffect(selectedDateKey, selectedLog) {
+        sheddingLevel = selectedLog?.sheddingLevel ?: 3
+        scalpComfort = selectedLog?.scalpComfort ?: 4
+        notes = selectedLog?.notes ?: ""
     }
 
     if (showAddDialog) {
@@ -94,7 +117,7 @@ fun LogScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -105,12 +128,12 @@ fun LogScreen(
             ) {
                 Column {
                     Text(
-                        text = "Routine & Log",
+                        text = "Routine Calendar",
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = DateUtils.formatDisplayDate(uiState.todayKey),
+                        text = DateUtils.formatDisplayDate(selectedDateKey),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -126,92 +149,210 @@ fun LogScreen(
             }
         }
 
-        // Treatments checklist
+        // Interactive Month Calendar
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Daily Protocol",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (uiState.treatments.isEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { currentMonth = currentMonth.minusMonths(1) }) {
+                            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month")
+                        }
                         Text(
-                            text = "Tap + Add to build your treatment routine.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
-                    } else {
-                        uiState.treatments.forEach { item ->
-                            val checked = item.id in completedToday
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (checked) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onToggleTreatment(item.id) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
+                        IconButton(onClick = { currentMonth = currentMonth.plusMonths(1) }) {
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Next month")
+                        }
+                    }
+
+                    // Weekday headers
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        listOf("M", "T", "W", "T", "F", "S", "S").forEach { d ->
+                            Text(
+                                text = d,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // Calendar Grid
+                    val firstOfMonth = currentMonth.atDay(1)
+                    val leadingEmpty = firstOfMonth.dayOfWeek.value - 1 // Monday=1 -> 0
+                    val daysInMonth = currentMonth.lengthOfMonth()
+                    val totalCells = ((leadingEmpty + daysInMonth + 6) / 7) * 7
+
+                    for (rowStart in 0 until totalCells step 7) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            for (col in 0 until 7) {
+                                val cellIndex = rowStart + col
+                                val dayNum = cellIndex - leadingEmpty + 1
+                                if (dayNum in 1..daysInMonth) {
+                                    val date = currentMonth.atDay(dayNum)
+                                    val dateKey = date.toString()
+                                    val isLogged = logsByDate.containsKey(dateKey)
+                                    val isSelected = dateKey == selectedDateKey
+                                    val isFuture = date.isAfter(LocalDate.now())
+
                                     Box(
                                         modifier = Modifier
-                                            .size(24.dp)
+                                            .weight(1f)
+                                            .aspectRatio(1f)
                                             .clip(CircleShape)
-                                            .background(if (checked) EmeraldPrimary else Color.Transparent)
-                                            .border(
-                                                2.dp,
-                                                if (checked) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                                CircleShape
-                                            ),
+                                            .background(
+                                                when {
+                                                    isLogged -> EmeraldPrimary
+                                                    isFuture -> Color.Transparent
+                                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                                }
+                                            )
+                                            .then(
+                                                if (isSelected) {
+                                                    Modifier.border(
+                                                        width = 2.5.dp,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        shape = CircleShape
+                                                    )
+                                                } else Modifier
+                                            )
+                                            .clickable(enabled = !isFuture) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedDateKey = dateKey
+                                                isEditing = !logsByDate.containsKey(dateKey)
+                                            },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (checked) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = item.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold
+                                            text = "$dayNum",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected || isLogged) FontWeight.Bold else FontWeight.Medium,
+                                            color = when {
+                                                isLogged -> Color.White
+                                                isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            }
                                         )
-                                        val sub = listOf(item.dosageOrNote, item.frequency)
-                                            .filter { it.isNotBlank() }
-                                            .joinToString(" • ")
-                                        if (sub.isNotBlank()) {
-                                            Text(
-                                                text = sub,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
                                     }
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
 
-                                    IconButton(onClick = { onArchiveTreatment(item) }) {
-                                        Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
-                                            contentDescription = "Remove treatment",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    // Legend
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(EmeraldPrimary)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Logged",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Not Logged",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        // Saved Summary Card (shown when logged & not editing)
+        item {
+            AnimatedVisibility(visible = hasSavedLog && !isEditing, enter = fadeIn(), exit = fadeOut()) {
+                selectedLog?.let { log ->
+                    GlassCard(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = EmeraldPrimary
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Saved for ${DateUtils.formatShortDate(log.dateKey)}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "${log.completedIds().size} of ${uiState.treatments.size} treatments done",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
+                                OutlinedButton(
+                                    onClick = { isEditing = true },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Edit")
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SummaryPill("Shedding: ${log.sheddingLevel}/5")
+                                SummaryPill("Comfort: ${log.scalpComfort}/5")
+                            }
+
+                            if (log.notes.isNotBlank()) {
+                                Text(
+                                    text = "\"${log.notes}\"",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -219,72 +360,148 @@ fun LogScreen(
             }
         }
 
-        // Daily Observations with 1-5 Rating Pills
-        item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = "Daily Observations",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    RatingSelector(
-                        title = "Hair Shedding",
-                        subtitle = sheddingLabel(sheddingLevel),
-                        selected = sheddingLevel,
-                        onSelect = {
-                            sheddingLevel = it
-                            savedBanner = false
-                        }
-                    )
-
-                    RatingSelector(
-                        title = "Scalp Comfort",
-                        subtitle = comfortLabel(scalpComfort),
-                        selected = scalpComfort,
-                        onSelect = {
-                            scalpComfort = it
-                            savedBanner = false
-                        }
-                    )
-
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = {
-                            notes = it
-                            savedBanner = false
-                        },
-                        label = { Text("Notes (haircut, itchiness, missed dose...)") },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2,
-                        maxLines = 4
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+        // Expandable Form (shown when not yet saved OR editing)
+        if (!hasSavedLog || isEditing) {
+            item {
+                val completedOnDate = selectedLog?.completedIds() ?: emptySet()
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (savedBanner) {
+                        Text(
+                            text = "Protocol for ${DateUtils.formatShortDate(selectedDateKey)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (uiState.treatments.isEmpty()) {
                             Text(
-                                text = "Saved for today",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = EmeraldPrimary
+                                text = "Tap + Add to build your treatment routine.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
-                            Spacer(modifier = Modifier.width(1.dp))
+                            uiState.treatments.forEach { item ->
+                                val checked = item.id in completedOnDate
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (checked) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleTreatment(item.id, selectedDateKey)
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(if (checked) EmeraldPrimary else Color.Transparent)
+                                                .border(
+                                                    2.dp,
+                                                    if (checked) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                                    CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (checked) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            val sub = listOf(item.dosageOrNote, item.frequency)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" • ")
+                                            if (sub.isNotBlank()) {
+                                                Text(
+                                                    text = sub,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+
+                                        IconButton(onClick = { onArchiveTreatment(item) }) {
+                                            Icon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = "Remove treatment",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    }
+                }
+            }
+
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = "Observations",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        RatingSelector(
+                            title = "Hair Shedding",
+                            subtitle = sheddingLabel(sheddingLevel),
+                            selected = sheddingLevel,
+                            onSelect = { sheddingLevel = it }
+                        )
+
+                        RatingSelector(
+                            title = "Scalp Comfort",
+                            subtitle = comfortLabel(scalpComfort),
+                            selected = scalpComfort,
+                            onSelect = { scalpComfort = it }
+                        )
+
+                        OutlinedTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            label = { Text("Notes (haircut, itchiness, missed dose...)") },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2,
+                            maxLines = 4
+                        )
+
                         Button(
                             onClick = {
-                                onSaveMetrics(sheddingLevel, scalpComfort, notes)
-                                savedBanner = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSaveMetrics(sheddingLevel, scalpComfort, notes, selectedDateKey)
+                                isEditing = false
                             },
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Save Log")
                         }
@@ -292,72 +509,21 @@ fun LogScreen(
                 }
             }
         }
+    }
+}
 
-        // Recent History Timeline
-        if (uiState.dailyLogs.isNotEmpty()) {
-            item {
-                Text(
-                    text = "History",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            items(uiState.dailyLogs.take(14), key = { it.dateKey }) { log ->
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(4.dp)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(TealAccent)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = DateUtils.formatDisplayDate(log.dateKey),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = "${log.completedIds().size} done",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Shedding ${log.sheddingLevel}/5 • Comfort ${log.scalpComfort}/5",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (log.notes.isNotBlank()) {
-                                Text(
-                                    text = log.notes,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+@Composable
+private fun SummaryPill(text: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -368,6 +534,7 @@ private fun RatingSelector(
     selected: Int,
     onSelect: (Int) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -396,7 +563,10 @@ private fun RatingSelector(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelect(level) }
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(level)
+                        }
                 ) {
                     Text(
                         text = "$level",

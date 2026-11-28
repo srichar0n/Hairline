@@ -39,6 +39,7 @@ data class HairlineUiState(
     val onboardingCompleted: Boolean = false,
     val focusArea: String = "Front Hairline",
     val remindersEnabled: Boolean = false,
+    val userName: String = "",
     val currentScaleId: String? = null,
     val scaleHistory: List<ScaleRecord> = emptyList(),
     val analysisResult: PhotoAnalysisResult? = null,
@@ -101,6 +102,7 @@ private data class UserPrefsState(
     val onboardingCompleted: Boolean,
     val focusArea: String,
     val remindersEnabled: Boolean,
+    val userName: String,
     val currentScaleId: String?,
     val scaleHistory: List<ScaleRecord>
 )
@@ -117,6 +119,7 @@ class HairlineViewModel(application: Application) : AndroidViewModel(application
             onboardingCompleted = prefs.getBoolean("onboarding_completed", false),
             focusArea = prefs.getString("focus_area", "Front Hairline") ?: "Front Hairline",
             remindersEnabled = prefs.getBoolean("reminders_enabled", false),
+            userName = prefs.getString("user_name", "") ?: "",
             currentScaleId = prefs.getString("current_scale_id", null),
             scaleHistory = loadScaleHistory()
         )
@@ -151,6 +154,7 @@ class HairlineViewModel(application: Application) : AndroidViewModel(application
             onboardingCompleted = userPrefs.onboardingCompleted,
             focusArea = userPrefs.focusArea,
             remindersEnabled = userPrefs.remindersEnabled,
+            userName = userPrefs.userName,
             currentScaleId = userPrefs.currentScaleId,
             scaleHistory = userPrefs.scaleHistory
         )
@@ -167,6 +171,7 @@ class HairlineViewModel(application: Application) : AndroidViewModel(application
             onboardingCompleted = userPrefsFlow.value.onboardingCompleted,
             focusArea = userPrefsFlow.value.focusArea,
             remindersEnabled = userPrefsFlow.value.remindersEnabled,
+            userName = userPrefsFlow.value.userName,
             currentScaleId = userPrefsFlow.value.currentScaleId,
             scaleHistory = userPrefsFlow.value.scaleHistory
         )
@@ -218,6 +223,12 @@ class HairlineViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putBoolean("reminders_enabled", enabled).apply()
         userPrefsFlow.value = userPrefsFlow.value.copy(remindersEnabled = enabled)
         ScanReminderWorker.syncSchedule(appContext, enabled)
+    }
+
+    fun updateUserName(name: String) {
+        val cleaned = name.trim()
+        prefs.edit().putString("user_name", cleaned).apply()
+        userPrefsFlow.value = userPrefsFlow.value.copy(userName = cleaned)
     }
 
     private fun loadScaleHistory(): List<ScaleRecord> {

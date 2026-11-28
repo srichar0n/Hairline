@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -349,7 +350,8 @@ fun CameraScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 92.dp),
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 104.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -511,8 +513,9 @@ fun CameraScreen(
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.94f))
                         .statusBarsPadding()
+                        .navigationBarsPadding()
                         .padding(16.dp)
-                        .padding(bottom = 84.dp)
+                        .padding(bottom = 96.dp)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),

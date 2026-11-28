@@ -140,7 +140,8 @@ fun HairlineMainApp(viewModel: HairlineViewModel = viewModel()) {
                         onOpenScale = { currentTab = AppTab.SCALE },
                         onToggleTreatment = { id -> viewModel.toggleTreatment(id) },
                         onTogglePreferredDay = { day -> viewModel.togglePreferredScanDay(day) },
-                        onToggleReminders = { enabled -> viewModel.setRemindersEnabled(enabled) }
+                        onToggleReminders = { enabled -> viewModel.setRemindersEnabled(enabled) },
+                        onSaveUserName = { name -> viewModel.updateUserName(name) }
                     )
 
                     AppTab.CAPTURE -> CameraScreen(
@@ -169,13 +170,13 @@ fun HairlineMainApp(viewModel: HairlineViewModel = viewModel()) {
 
                     AppTab.LOG -> LogScreen(
                         uiState = uiState,
-                        onToggleTreatment = { id -> viewModel.toggleTreatment(id) },
+                        onToggleTreatment = { id, dateKey -> viewModel.toggleTreatment(id, dateKey) },
                         onAddTreatment = { name, dosage, freq ->
                             viewModel.addTreatment(name, dosage, freq)
                         },
                         onArchiveTreatment = { item -> viewModel.archiveTreatment(item) },
-                        onSaveMetrics = { shedding, comfort, notes ->
-                            viewModel.updateDailyMetrics(shedding, comfort, notes)
+                        onSaveMetrics = { shedding, comfort, notes, dateKey ->
+                            viewModel.updateDailyMetrics(shedding, comfort, notes, dateKey)
                         }
                     )
                 }
